@@ -14,5 +14,6 @@ static const uint8_t expected_major_version = 2;
 static const uint8_t expected_minor_version = 0;
 static const uint8_t expected_reserved = 0;
 
-esp_err_t read_header(FILE* pattern_file, ch_info_t* ch_info);
-esp_err_t read_frame(FILE* pattern_file, uint8_t frame_idx, ch_info_t ch_info);
+esp_err_t read_header(FILE* pattern_file, ch_info_t* ch);
+esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch,
+                     frame_data_t* output_frame);
