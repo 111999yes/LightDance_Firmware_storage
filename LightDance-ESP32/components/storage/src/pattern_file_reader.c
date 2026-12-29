@@ -6,7 +6,7 @@ static uint32_t crc = 0xFFFFFFFF;
 
 //=================== CRC helper function ===================//
 
-static inline void crc_compute_u8(uint32_t* crc, uint8_t val) {
+static inline void crc_compute_u8(uint32_t* crc, const uint8_t val) {
     uint32_t c = *crc ^ (uint32_t)val;
     for (int bit = 0; bit < 8; ++bit) {
         c = (c & 1U) ? ((c >> 1) ^ 0xEDB88320) : (c >> 1);
@@ -14,12 +14,12 @@ static inline void crc_compute_u8(uint32_t* crc, uint8_t val) {
     *crc = c;
 }
 
-static inline void crc_compute_u16(uint32_t* crc, uint16_t val) {
+static inline void crc_compute_u16(uint32_t* crc, const uint16_t val) {
     crc_compute_u8(crc, (uint8_t)(val & 0xFFU));
     crc_compute_u8(crc, (uint8_t)((val >> 8) & 0xFFU));
 }
 
-static inline void crc_compute_u32(uint32_t* crc, uint32_t val) {
+static inline void crc_compute_u32(uint32_t* crc, const uint32_t val) {
     crc_compute_u8(crc, (uint8_t)(val & 0xFFU));
     crc_compute_u8(crc, (uint8_t)((val >> 8) & 0xFFU));
     crc_compute_u8(crc, (uint8_t)((val >> 16) & 0xFFU));
@@ -27,8 +27,8 @@ static inline void crc_compute_u32(uint32_t* crc, uint32_t val) {
 }
 
 //=================== Header reader ===================//
-esp_err_t read_header(FILE* pattern_file, ch_info_t* ch_info) {
-    if (pattern_file == nullptr || ch_info == nullptr) {
+esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
+    if (pattern_file == nullptr || ch == nullptr) {
         ESP_LOGE(HEADER_READER_TAG, "Input file pointer or output ch_info pointer is NULL");
         return ESP_FAIL;
     }
@@ -83,4 +83,28 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch_info) {
     }
     crc_compute_u8(&crc, file_reserved_byte[0]);
     crc_compute_u8(&crc, file_reserved_byte[1]);
+
+    //========== Frame count ==========//
+    if (fread(ch->frame_count, 1, sizeof(ch->frame_count), pattern_file) !=
+        sizeof(ch->frame_count)) {
+        ESP_LOGE(HEADER_READER_TAG, "Frame count is missing or truncated.");
+        return ESP_FAIL;
+    }
+    crc_compute_u32(&crc, ch->frame_count);
+
+    //========== Frame size ==========//
+    if (fread(ch->single_frame_size, 1, sizeof(ch->single_frame_size), pattern_file) !=
+        sizeof(ch->single_frame_size)) {
+        ESP_LOGE(HEADER_READER_TAG, "Frame size is missing or truncated.");
+        return ESP_FAIL;
+    }
+    crc_compute_u32(&crc, ch->single_frame_size);
+
+    //========== Total duration time ==========//
+    if (fread(ch->total_duration_time_ms, 1, sizeof(ch->total_duration_time_ms), pattern_file) !=
+        sizeof(ch->total_duration_time_ms)) {
+        ESP_LOGE(HEADER_READER_TAG, "Totak duration time is missing or truncated.");
+        return ESP_FAIL;
+    }
+    crc_compute_u32(&crc, ch->total_duration_time_ms);
 }
