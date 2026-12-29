@@ -25,3 +25,62 @@ static inline void crc_compute_u32(uint32_t* crc, uint32_t val) {
     crc_compute_u8(crc, (uint8_t)((val >> 16) & 0xFFU));
     crc_compute_u8(crc, (uint8_t)((val >> 24) & 0xFFU));
 }
+
+//=================== Header reader ===================//
+esp_err_t read_header(FILE* pattern_file, ch_info_t* ch_info) {
+    if (pattern_file == nullptr || ch_info == nullptr) {
+        ESP_LOGE(HEADER_READER_TAG, "Input file pointer or output ch_info pointer is NULL");
+        return ESP_FAIL;
+    }
+    if (fseek(pattern_file, 0, SEEK_SET) != 0) {
+        ESP_LOGE(HEADER_READER_TAG, "File pointer cannot be moved to header of pattern.dat.");
+        return ESP_FAIL;
+    }
+
+    //========== Magic number ==========//
+    uint8_t file_magic_byte[4] = {0};
+    if (fread(file_magic_byte, 1, sizeof(file_magic_byte), pattern_file) !=
+        sizeof(file_magic_byte)) {
+        ESP_LOGE(HEADER_READER_TAG, "Magic number is missing or truncated.");
+        return ESP_FAIL;
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (file_magic_byte[i] != expected_magic[i]) {
+            ESP_LOGE(HEADER_READER_TAG, "The %d-th magic number(%c) is unexpected(expected %c)",
+                     (i + 1), (char)file_magic_byte[i], (char)expected_magic[i]);
+            return ESP_FAIL;
+        }
+        crc_compute_u8(&crc, file_magic_byte[i]);
+    }
+
+    //========== Version number ==========//
+    uint8_t file_version_byte[2] = {0};
+    if (fread(file_version_byte, 1, sizeof(file_version_byte), pattern_file) !=
+        sizeof(file_version_byte)) {
+        ESP_LOGE(HEADER_READER_TAG, "File version is missing or truncated.");
+        return ESP_FAIL;
+    }
+    if (file_version_byte[0] != expected_major_version ||
+        file_version_byte[1] != expected_minor_version) {
+        ESP_LOGE(HEADER_READER_TAG, "File version is unexpected, expected:%u.%u file input:%u.%u",
+                 expected_major_version, expected_minor_version, file_version_byte[0],
+                 file_version_byte[1]);
+        return ESP_FAIL;
+    }
+    crc_compute_u8(&crc, file_version_byte[0]);
+    crc_compute_u8(&crc, file_version_byte[1]);
+
+    //========== Reserved byte ==========//
+    uint8_t file_reserved_byte[2] = {1};
+    if (fread(file_reserved_byte, 1, sizeof(file_reserved_byte), pattern_file) !=
+        sizeof(file_reserved_byte)) {
+        ESP_LOGE(HEADER_READER_TAG, "File reserved byte is missing or truncated.");
+        return ESP_FAIL;
+    }
+    if (file_reserved_byte[0] != 0 || file_reserved_byte[1] != 0) {
+        ESP_LOGE(HEADER_READER_TAG, "File reserved byte is not zero.");
+        return ESP_FAIL;
+    }
+    crc_compute_u8(&crc, file_reserved_byte[0]);
+    crc_compute_u8(&crc, file_reserved_byte[1]);
+}
