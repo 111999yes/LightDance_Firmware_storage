@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Number of WS2812B strips driven by RMT. */
@@ -12,11 +13,11 @@
 /*Number of LED per PCA9955B*/
 #define LD_BOARD_PCA9955B_MAX_PIXEL_NUM 5
 /*Total number of OF*/
-#define LD_BOARD_TOTAL_OF_NUM LD_BOARD_PCA9955B_MAX_PIXEL_NUM* LD_BOARD_PCA9955B_NUM
+#define LD_BOARD_TOTAL_OF_NUM (LD_BOARD_PCA9955B_MAX_PIXEL_NUM * LD_BOARD_PCA9955B_NUM)
 
 typedef struct {
     /* OF ch is on or not(can only be 0 or 1) */
-    uint8_t of_ch_enable[LD_BOARD_PCA9955B_NUM];
+    uint8_t of_ch_enable[LD_BOARD_TOTAL_OF_NUM];
     /* The number of LED on the strip(range:0~300) */
     uint16_t strip_ch_num[LD_BOARD_WS2812B_NUM];
 
@@ -34,10 +35,10 @@ typedef struct {
 
 typedef struct {
     /* LED color of each OF */
-    grb_t ofs_color[LD_BOARD_PCA9955B_NUM];
+    grb_t ofs_color[LD_BOARD_TOTAL_OF_NUM];
     /* All LED color on each strip */
     grb_t strips_colors[LD_BOARD_WS2812B_NUM][LD_BOARD_WS2812B_MAX_PIXEL_NUM];
-} frame_data;
+} frame_data_t;
 
 typedef struct {
     /* Start time of this frame */
@@ -45,5 +46,5 @@ typedef struct {
     /* Whether this frame will fade or not */
     bool fade;
     /* Color of LED(includeing both OF and strip) */
-    frame_data LED_colors;
+    frame_data_t LED_colors;
 } single_frame_table_t;
