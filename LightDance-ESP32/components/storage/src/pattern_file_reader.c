@@ -1,9 +1,5 @@
 #include "pattern_file_reader.h"
 
-//=================== variables ===================//
-
-static uint32_t crc = 0xFFFFFFFF;
-
 //=================== CRC helper function ===================//
 
 static inline void crc_compute_u8(uint32_t* crc, const uint8_t val) {
@@ -27,8 +23,10 @@ static inline void crc_compute_u32(uint32_t* crc, const uint32_t val) {
 }
 
 //=================== Header reader ===================//
+/* Caller should verify the information in ch is valid or not */
+/* i.e. this function will not verify the information in ch */
 esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
-    if (pattern_file == nullptr || ch == nullptr) {
+    if (pattern_file == NULL || ch == NULL) {
         ESP_LOGE(HEADER_READER_TAG, "Input file pointer or output ch_info pointer is NULL");
         return ESP_FAIL;
     }
@@ -36,6 +34,8 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
         ESP_LOGE(HEADER_READER_TAG, "File pointer cannot be moved to header of pattern.dat.");
         return ESP_FAIL;
     }
+
+    static uint32_t crc = 0xFFFFFFFF;
 
     //========== Magic number ==========//
     uint8_t file_magic_byte[4] = {0};
@@ -71,7 +71,7 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
     crc_compute_u8(&crc, file_version_byte[1]);
 
     //========== Reserved byte ==========//
-    uint8_t file_reserved_byte[2] = {1};
+    uint8_t file_reserved_byte[2] = {1, 1};
     if (fread(file_reserved_byte, 1, sizeof(file_reserved_byte), pattern_file) !=
         sizeof(file_reserved_byte)) {
         ESP_LOGE(HEADER_READER_TAG, "File reserved byte is missing or truncated.");
@@ -85,7 +85,7 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
     crc_compute_u8(&crc, file_reserved_byte[1]);
 
     //========== Frame count ==========//
-    if (fread(ch->frame_count, 1, sizeof(ch->frame_count), pattern_file) !=
+    if (fread(&ch->frame_count, 1, sizeof(ch->frame_count), pattern_file) !=
         sizeof(ch->frame_count)) {
         ESP_LOGE(HEADER_READER_TAG, "Frame count is missing or truncated.");
         return ESP_FAIL;
@@ -93,7 +93,7 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
     crc_compute_u32(&crc, ch->frame_count);
 
     //========== Frame size ==========//
-    if (fread(ch->single_frame_size, 1, sizeof(ch->single_frame_size), pattern_file) !=
+    if (fread(&ch->single_frame_size, 1, sizeof(ch->single_frame_size), pattern_file) !=
         sizeof(ch->single_frame_size)) {
         ESP_LOGE(HEADER_READER_TAG, "Frame size is missing or truncated.");
         return ESP_FAIL;
@@ -101,7 +101,7 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
     crc_compute_u32(&crc, ch->single_frame_size);
 
     //========== Total duration time ==========//
-    if (fread(ch->total_duration_time_ms, 1, sizeof(ch->total_duration_time_ms), pattern_file) !=
+    if (fread(&ch->total_duration_time_ms, 1, sizeof(ch->total_duration_time_ms), pattern_file) !=
         sizeof(ch->total_duration_time_ms)) {
         ESP_LOGE(HEADER_READER_TAG, "Totak duration time is missing or truncated.");
         return ESP_FAIL;
