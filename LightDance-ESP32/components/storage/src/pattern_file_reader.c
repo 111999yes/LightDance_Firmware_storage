@@ -5,7 +5,7 @@
 static inline void crc_compute_u8(uint32_t* crc, const uint8_t val) {
     uint32_t c = *crc ^ (uint32_t)val;
     for (int bit = 0; bit < 8; ++bit) {
-        c = (c & 1U) ? ((c >> 1) ^ 0xEDB88320) : (c >> 1);
+        c = (c & 1U) ? ((c >> 1) ^ 0xEDB88320U) : (c >> 1);
     }
     *crc = c;
 }
@@ -35,7 +35,7 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
         return ESP_FAIL;
     }
 
-    uint32_t crc = 0xFFFFFFFF;
+    uint32_t crc = 0xFFFFFFFFU;
 
     //========== Magic number ==========//
     uint8_t file_magic_byte[4] = {0};
@@ -127,4 +127,19 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
     for (int i = 0; i < LD_BOARD_WS2812B_NUM; ++i) {
         crc_compute_u16(&crc, ch->strip_ch_num[i]);
     }
+
+    //========== CRC verification ==========//
+    uint32_t file_crc = 0;
+    if (fread(&file_crc, 1, sizeof(file_crc), pattern_file) != sizeof(file_crc)) {
+        ESP_LOGE(HEADER_READER_TAG, "File crc is missing or truncated.");
+        return ESP_FAIL;
+    }
+
+    crc ^= 0xFFFFFFFFU;
+    if (file_crc != crc) {
+        ESP_LOGE(HEADER_READER_TAG, "File crc is mismatched, file:%" PRIu32 ", calc:%" PRIu32 "",
+                 file_crc, crc);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
 }
