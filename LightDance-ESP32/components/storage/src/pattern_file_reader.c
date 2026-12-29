@@ -107,4 +107,24 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
         return ESP_FAIL;
     }
     crc_compute_u32(&crc, ch->total_duration_time_ms);
+
+    //========== OF channel enable ==========//
+    if (fread(ch->of_ch_enable, 1, sizeof(ch->of_ch_enable), pattern_file) !=
+        sizeof(ch->of_ch_enable)) {
+        ESP_LOGE(HEADER_READER_TAG, "Some OF channel enable information is missing or truncated.");
+        return ESP_FAIL;
+    }
+    for (int i = 0; i < LD_BOARD_TOTAL_OF_NUM; ++i) {
+        crc_compute_u8(&crc, ch->of_ch_enable[i]);
+    }
+
+    //========== Number of LED on strip ==========//
+    if (fread(ch->strip_ch_num, 1, sizeof(ch->strip_ch_num), pattern_file) !=
+        sizeof(ch->strip_ch_num)) {
+        ESP_LOGE(HEADER_READER_TAG, "Number of LED is missing or truncated on some strip.");
+        return ESP_FAIL;
+    }
+    for (int i = 0; i < LD_BOARD_WS2812B_NUM; ++i) {
+        crc_compute_u16(&crc, ch->strip_ch_num[i]);
+    }
 }
