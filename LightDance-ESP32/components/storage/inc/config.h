@@ -45,6 +45,6 @@ typedef struct {
     uint32_t start_time_ms;
     /* Whether this frame will fade or not */
     bool fade;
-    /* Color of LED(includeing both OF and strip) */
+    /* Color of LED(including both OF and strip) */
     frame_data_t LED_colors;
 } single_frame_table_t;

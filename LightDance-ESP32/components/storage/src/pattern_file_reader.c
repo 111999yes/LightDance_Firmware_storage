@@ -103,7 +103,7 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
     //========== Total duration time ==========//
     if (fread(&ch->total_duration_time_ms, 1, sizeof(ch->total_duration_time_ms), pattern_file) !=
         sizeof(ch->total_duration_time_ms)) {
-        ESP_LOGE(HEADER_READER_TAG, "Totak duration time is missing or truncated.");
+        ESP_LOGE(HEADER_READER_TAG, "Total duration time is missing or truncated.");
         return ESP_FAIL;
     }
     crc_compute_u32(&crc, ch->total_duration_time_ms);
