@@ -35,7 +35,7 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
         return ESP_FAIL;
     }
 
-    static uint32_t crc = 0xFFFFFFFF;
+    uint32_t crc = 0xFFFFFFFF;
 
     //========== Magic number ==========//
     uint8_t file_magic_byte[4] = {0};
