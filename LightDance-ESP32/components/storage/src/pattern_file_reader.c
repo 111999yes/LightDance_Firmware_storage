@@ -244,4 +244,19 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
             output_frame->LED_colors.strips_colors[i][j] = COLOR_OFF;
         }
     }
+
+    //========== CRC verfication ==========//
+    uint32_t file_crc = 0;
+    if (fread(&file_crc, 1, sizeof(file_crc), pattern_file) != sizeof(file_crc)) {
+        ESP_LOGE(HEADER_READER_TAG, "File crc is missing or truncated.");
+        return ESP_FAIL;
+    }
+
+    crc ^= 0xFFFFFFFFU;
+    if (file_crc != crc) {
+        ESP_LOGE(HEADER_READER_TAG, "File crc is mismatched, file:%" PRIu32 ", calc:%" PRIu32 ".",
+                 file_crc, crc);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
 }
