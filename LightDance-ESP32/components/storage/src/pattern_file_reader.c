@@ -157,14 +157,14 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
     }
 
     if (frame_idx < 0 || frame_idx >= ch->frame_count) {
-        ESP_LOGE(FRAME_READER_TAG, "Invalid frame_idx:%u", frame_idx);
+        ESP_LOGE(FRAME_READER_TAG, "Invalid frame_idx:%" PRIu32, frame_idx);
         return ESP_FAIL;
     }
 
     uint64_t offset =
         (uint64_t)frame_idx * (uint64_t)ch->single_frame_size + (uint64_t)FILE_HEADER_SIZE;
     if (offset > (uint64_t)LONG_MAX) {
-        ESP_LOGE(FRAME_READER_TAG, "Frame %u offset is exceeding fseek limit.", frame_idx);
+        ESP_LOGE(FRAME_READER_TAG, "Frame %" PRIu32 " offset is exceeding fseek limit.", frame_idx);
         return ESP_FAIL;
     }
     uint32_t crc = 0xFFFFFFFFU;
@@ -177,7 +177,8 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
     //========== Start time ==========//
     if (fread(&output_frame->start_time_ms, 1, sizeof(output_frame->start_time_ms), pattern_file) !=
         sizeof(output_frame->start_time_ms)) {
-        ESP_LOGE(FRAME_READER_TAG, "Start time of %u-th frame is missing or truncated.", frame_idx);
+        ESP_LOGE(FRAME_READER_TAG, "Start time of %" PRIu32 "-th frame is missing or truncated.",
+                 frame_idx);
         return ESP_FAIL;
     }
     crc_compute_u32(&crc, output_frame->start_time_ms);
@@ -189,8 +190,8 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
         return ESP_FAIL;
     }
     if (fade_reg != 0 && fade_reg != 1) {
-        ESP_LOGE(FRAME_READER_TAG, "Fade flage of %u-th is %u(invalid, expected 0/1).", frame_idx,
-                 fade_reg);
+        ESP_LOGE(FRAME_READER_TAG, "Fade flag of %" PRIu32 "-th is %u(invalid, expected 0/1).",
+                 frame_idx, fade_reg);
         return ESP_FAIL;
     }
     crc_compute_u8(&crc, fade_reg);
@@ -206,14 +207,41 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
             if (fread(&of_color_reg, 1, sizeof(of_color_reg), pattern_file) !=
                 sizeof(of_color_reg)) {
                 ESP_LOGE(FRAME_READER_TAG,
-                         "The %d-th OF color data of %u-th frame is missing or truncated.", i,
-                         frame_idx);
+                         "The color of %d-th OF of %" PRIu32 "-th frame is missing or truncated.",
+                         i, frame_idx);
                 return ESP_FAIL;
             }
             output_frame->LED_colors.ofs_color[i] = of_color_reg;
             crc_compute_u8(&crc, output_frame->LED_colors.ofs_color[i].g);
             crc_compute_u8(&crc, output_frame->LED_colors.ofs_color[i].r);
             crc_compute_u8(&crc, output_frame->LED_colors.ofs_color[i].b);
+        }
+    }
+
+    //========== Strip color ==========//
+    for (int i = 0; i < LD_BOARD_WS2812B_NUM; ++i) {
+        if (ch->strip_ch_num[i] > LD_BOARD_WS2812B_MAX_PIXEL_NUM) {
+            ESP_LOGE(FRAME_READER_TAG, "Invalid count of LED on %d-th strip(max: %d)", i,
+                     LD_BOARD_WS2812B_MAX_PIXEL_NUM);
+            return ESP_FAIL;
+        }
+        grb_t strip_color_reg = COLOR_OFF;
+        for (int j = 0; j < ch->strip_ch_num[i]; ++j) {
+            if (fread(&strip_color_reg, 1, sizeof(strip_color_reg), pattern_file) !=
+                sizeof(strip_color_reg)) {
+                ESP_LOGE(FRAME_READER_TAG,
+                         "The color of %d-th LED on %d-th strip of %" PRIu32
+                         "-th frame is missing or truncated.",
+                         j, i, frame_idx);
+                return ESP_FAIL;
+            }
+            output_frame->LED_colors.strips_colors[i][j] = strip_color_reg;
+            crc_compute_u8(&crc, output_frame->LED_colors.strips_colors[i][j].g);
+            crc_compute_u8(&crc, output_frame->LED_colors.strips_colors[i][j].r);
+            crc_compute_u8(&crc, output_frame->LED_colors.strips_colors[i][j].b);
+        }
+        for (int j = ch->strip_ch_num[i]; j < LD_BOARD_WS2812B_MAX_PIXEL_NUM; ++j) {
+            output_frame->LED_colors.strips_colors[i][j] = COLOR_OFF;
         }
     }
 }
