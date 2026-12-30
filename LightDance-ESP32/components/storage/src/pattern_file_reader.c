@@ -161,7 +161,12 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
         return ESP_FAIL;
     }
 
-    uint64_t offset = frame_idx * ch->single_frame_size + FILE_HEADER_SIZE;
+    uint64_t offset =
+        (uint64_t)frame_idx * (uint64_t)ch->single_frame_size + (uint64_t)FILE_HEADER_SIZE;
+    if (offset > (uint64_t)LONG_MAX) {
+        ESP_LOGE(FRAME_READER_TAG, "Frame %u offset is exceeding fseek limit.", frame_idx);
+        return ESP_FAIL;
+    }
     uint32_t crc = 0xFFFFFFFFU;
 
     if (fseek(pattern_file, offset, SEEK_SET) != 0) {
@@ -190,4 +195,25 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
     }
     crc_compute_u8(&crc, fade_reg);
     output_frame->fade = (fade_reg == 0) ? false : true;
+
+    //========== OF color ==========//
+
+    grb_t of_color_reg = COLOR_OFF;
+    for (int i = 0; i < LD_BOARD_TOTAL_OF_NUM; ++i) {
+        if (ch->of_ch_enable[i] == 0) {
+            (output_frame->LED_colors).ofs_color[i] = COLOR_OFF;
+        } else if (ch->of_ch_enable[i] == 1) {
+            if (fread(&of_color_reg, 1, sizeof(of_color_reg), pattern_file) !=
+                sizeof(of_color_reg)) {
+                ESP_LOGE(FRAME_READER_TAG,
+                         "The %d-th OF color data of %u-th frame is missing or truncated.", i,
+                         frame_idx);
+                return ESP_FAIL;
+            }
+            output_frame->LED_colors.ofs_color[i] = of_color_reg;
+            crc_compute_u8(&crc, output_frame->LED_colors.ofs_color[i].g);
+            crc_compute_u8(&crc, output_frame->LED_colors.ofs_color[i].r);
+            crc_compute_u8(&crc, output_frame->LED_colors.ofs_color[i].b);
+        }
+    }
 }
