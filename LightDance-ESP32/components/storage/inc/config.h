@@ -38,7 +38,7 @@ typedef struct {
     grb_t ofs_color[LD_BOARD_TOTAL_OF_NUM];
     /* All LED color on each strip */
     grb_t strips_colors[LD_BOARD_WS2812B_NUM][LD_BOARD_WS2812B_MAX_PIXEL_NUM];
-} frame_data_t;
+} frame_color_data_t;
 
 typedef struct {
     /* Start time of this frame */
@@ -46,5 +46,5 @@ typedef struct {
     /* Whether this frame will fade or not */
     bool fade;
     /* Color of LED(including both OF and strip) */
-    frame_data_t LED_colors;
-} single_frame_table_t;
+    frame_color_data_t LED_colors;
+} frame_table_t;
