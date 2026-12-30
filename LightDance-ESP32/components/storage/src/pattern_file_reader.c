@@ -1,5 +1,9 @@
 #include "pattern_file_reader.h"
 
+//======================== Variables ========================//
+
+static const uint8_t FILE_HEADER_SIZE = 80;
+
 //=================== CRC helper function ===================//
 
 static inline void crc_compute_u8(uint32_t* crc, const uint8_t val) {
@@ -46,8 +50,8 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
     }
     for (int i = 0; i < 4; ++i) {
         if (file_magic_byte[i] != expected_magic[i]) {
-            ESP_LOGE(HEADER_READER_TAG, "The %d-th magic number(%c) is unexpected(expected %c)",
-                     (i + 1), (char)file_magic_byte[i], (char)expected_magic[i]);
+            ESP_LOGE(HEADER_READER_TAG, "The %d-th magic number(%c) is unexpected(expected %c)", i,
+                     (char)file_magic_byte[i], (char)expected_magic[i]);
             return ESP_FAIL;
         }
         crc_compute_u8(&crc, file_magic_byte[i]);
@@ -137,9 +141,53 @@ esp_err_t read_header(FILE* pattern_file, ch_info_t* ch) {
 
     crc ^= 0xFFFFFFFFU;
     if (file_crc != crc) {
-        ESP_LOGE(HEADER_READER_TAG, "File crc is mismatched, file:%" PRIu32 ", calc:%" PRIu32 "",
+        ESP_LOGE(HEADER_READER_TAG, "File crc is mismatched, file:%" PRIu32 ", calc:%" PRIu32 ".",
                  file_crc, crc);
         return ESP_FAIL;
     }
     return ESP_OK;
+}
+
+esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch,
+                     frame_table_t* output_frame) {
+    if (pattern_file == NULL || ch == NULL || output_frame == NULL) {
+        ESP_LOGE(FRAME_READER_TAG,
+                 "File pointer, channel info pointer or output frame pointer is NULL.");
+        return ESP_FAIL;
+    }
+
+    if (frame_idx < 0 || frame_idx >= ch->frame_count) {
+        ESP_LOGE(FRAME_READER_TAG, "Invalid frame_idx:%u", frame_idx);
+        return ESP_FAIL;
+    }
+
+    uint64_t offset = frame_idx * ch->single_frame_size + FILE_HEADER_SIZE;
+    uint32_t crc = 0xFFFFFFFFU;
+
+    if (fseek(pattern_file, offset, SEEK_SET) != 0) {
+        ESP_LOGE(FRAME_READER_TAG, "File pointer cannot be moved to given position.");
+        return ESP_FAIL;
+    }
+
+    //========== Start time ==========//
+    if (fread(&output_frame->start_time_ms, 1, sizeof(output_frame->start_time_ms), pattern_file) !=
+        sizeof(output_frame->start_time_ms)) {
+        ESP_LOGE(FRAME_READER_TAG, "Start time of %u-th frame is missing or truncated.", frame_idx);
+        return ESP_FAIL;
+    }
+    crc_compute_u32(&crc, output_frame->start_time_ms);
+
+    //========== Fade ==========//
+    uint8_t fade_reg = 0;
+    if (fread(&fade_reg, 1, sizeof(fade_reg), pattern_file) != sizeof(fade_reg)) {
+        ESP_LOGE(FRAME_READER_TAG, "Fade flag of %u-th frame is missing or truncated.", frame_idx);
+        return ESP_FAIL;
+    }
+    if (fade_reg != 0 && fade_reg != 1) {
+        ESP_LOGE(FRAME_READER_TAG, "Fade flage of %u-th is %u(invalid, expected 0/1).", frame_idx,
+                 fade_reg);
+        return ESP_FAIL;
+    }
+    crc_compute_u8(&crc, fade_reg);
+    output_frame->fade = (fade_reg == 0) ? false : true;
 }
