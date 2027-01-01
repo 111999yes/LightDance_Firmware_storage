@@ -55,6 +55,51 @@ static void flush_buffer(void) {
     fsync(fileno(g_buf->file));
 }
 
+static int ring_buffer_write(const char* fmt, va_list args) {
+    if (!g_buf || !g_buf->running)
+        return 0;
+
+    char temp[TEMP_BUFFER_SIZE];
+    int len = vsnprintf(temp, sizeof(temp), fmt, args);
+    if (len <= 0)
+        return 0;
+    size_t write_len = (size_t)len < sizeof(temp) ? (size_t)len : sizeof(temp) - 1U;
+
+    if (xSemaphoreTake(g_buf->mutex, MUTEX_WAIT_TICKS) != pdTRUE)
+        return 0;
+
+    /*
+    `   Intentionally leave 1 blank byte between tail and head.
+        That is, if tail == head, then ring buffer is empty.
+        OTherwise, if (tail+1)%BUFFER_SIZE == tail, then ring buffer is full.
+    */
+
+    //  calculate used space and available space
+    uint32_t used = (g_buf->head >= g_buf->tail)
+                        ? (g_buf->head - g_buf->tail)
+                        : ((uint32_t)BUFFER_SIZE - g_buf->tail + g_buf->head);
+    uint32_t free_space = (uint32_t)(BUFFER_SIZE - 1) - used;
+
+    //  no enough space, discard this log
+    if (write_len > free_space) {
+        xSemaphoreGive(g_buf->mutex);
+        return 0;
+    }
+
+    // enough space, use memcpy
+    size_t first_part = BUFFER_SIZE - g_buf->head;
+    if (first_part < write_len) {
+        memcpy(&g_buf->data[g_buf->head], temp, first_part);
+        memcpy(g_buf->data, temp + first_part, write_len - first_part);
+    } else {
+        memcpy(&g_buf->data[g_buf->head], temp, write_len);
+    }
+    g_buf->head = (g_buf->head + write_len) % BUFFER_SIZE;
+
+    xSemaphoreGive(g_buf->mutex);
+    return (int)write_len;
+}
+
 esp_err_t log_init() {
     //  allocate ring buffer memory
     if (!g_buf) {
