@@ -12,7 +12,7 @@ todo:
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "unistd.h"
-#include <error.h>
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,6 +20,7 @@ todo:
 #define BUFFER_SIZE (4 * 1024) // ring buffer size: 4KB
 #define TEMP_BUFFER_SIZE 256   // Temporary buffer size: 256 bytes
 #define MUTEX_WAIT_TICKS pdMS_TO_TICKS(1)
+#define FLUSH_INTERVAL_MS 500
 static const char* TAG = "FILE_LOG";
 
 typedef struct {
@@ -36,7 +37,7 @@ static ring_buffer_t* g_buf = NULL;
 static vprintf_like_t orig_vprintf = NULL;
 
 static void flush_buffer(void) {
-    if (!g_buf->file || !g_buf || g_buf->head == g_buf->tail)
+    if (!g_buf || !g_buf->file || g_buf->head == g_buf->tail)
         return;
 
     while (g_buf->head != g_buf->tail) {
@@ -98,6 +99,18 @@ static int ring_buffer_write(const char* fmt, va_list args) {
 
     xSemaphoreGive(g_buf->mutex);
     return (int)write_len;
+}
+
+static void flush_task(void* arg) {
+    while (g_buf->running) {
+        if (xSemaphoreTake(g_buf->mutex, MUTEX_WAIT_TICKS) == pdTRUE) {
+            flush_buffer();
+            xSemaphoreGive(g_buf->mutex);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(FLUSH_INTERVAL_MS));
+    }
+    vTaskDelete(NULL);
 }
 
 esp_err_t log_init() {
