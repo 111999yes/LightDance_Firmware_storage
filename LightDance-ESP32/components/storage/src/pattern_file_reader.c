@@ -1,8 +1,20 @@
 #include "pattern_file_reader.h"
+#include "esp_log.h"
+#include <inttypes.h>
+#include <limits.h>
 
 //======================== Variables ========================//
 
-static const uint8_t FILE_HEADER_SIZE = 80;
+enum { FILE_HEADER_SIZE = 80 };
+
+static const char* HEADER_READER_TAG = "HEADER_READER";
+static const char* FRAME_READER_TAG = "FRAME_READER";
+
+static const uint8_t expected_magic[4] = {0x4C, 0x44, 0x50, 0x54};
+static const uint8_t expected_major_version = 2;
+static const uint8_t expected_minor_version = 0;
+
+static const grb_t COLOR_OFF = {0, 0, 0};
 
 //=================== CRC helper function ===================//
 
@@ -156,7 +168,7 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
         return ESP_FAIL;
     }
 
-    if (frame_idx < 0 || frame_idx >= ch->frame_count) {
+    if (frame_idx >= ch->frame_count) {
         ESP_LOGE(FRAME_READER_TAG, "Invalid frame_idx:%" PRIu32, frame_idx);
         return ESP_FAIL;
     }
@@ -167,6 +179,7 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
         ESP_LOGE(FRAME_READER_TAG, "Frame %" PRIu32 " offset is exceeding fseek limit.", frame_idx);
         return ESP_FAIL;
     }
+
     uint32_t crc = 0xFFFFFFFFU;
 
     if (fseek(pattern_file, offset, SEEK_SET) != 0) {
@@ -190,8 +203,9 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
         return ESP_FAIL;
     }
     if (fade_reg != 0 && fade_reg != 1) {
-        ESP_LOGE(FRAME_READER_TAG, "Fade flag of %" PRIu32 "-th is %u(invalid, expected 0/1).",
-                 frame_idx, fade_reg);
+        ESP_LOGE(FRAME_READER_TAG,
+                 "Fade flag of %" PRIu32 "-th frame is %u(invalid, expected 0/1).", frame_idx,
+                 fade_reg);
         return ESP_FAIL;
     }
     crc_compute_u8(&crc, fade_reg);
@@ -245,18 +259,29 @@ esp_err_t read_frame(FILE* pattern_file, uint32_t frame_idx, const ch_info_t* ch
         }
     }
 
-    //========== CRC verfication ==========//
+    //========== CRC verification ==========//
     uint32_t file_crc = 0;
     if (fread(&file_crc, 1, sizeof(file_crc), pattern_file) != sizeof(file_crc)) {
-        ESP_LOGE(HEADER_READER_TAG, "File crc is missing or truncated.");
+        ESP_LOGE(FRAME_READER_TAG, "File crc is missing or truncated.");
         return ESP_FAIL;
     }
 
     crc ^= 0xFFFFFFFFU;
     if (file_crc != crc) {
-        ESP_LOGE(HEADER_READER_TAG, "File crc is mismatched, file:%" PRIu32 ", calc:%" PRIu32 ".",
-                 file_crc, crc);
+        ESP_LOGE(FRAME_READER_TAG,
+                 "%" PRIu32 "-th frame crc is mismatched, file:%" PRIu32 ", calc:%" PRIu32 ".",
+                 frame_idx, file_crc, crc);
         return ESP_FAIL;
     }
     return ESP_OK;
 }
+
+// TODO:
+/*
+optimize for loop reading information
+input information verification
+binary search for timestamps
+EOF handle
+error handling
+file verificaiton(frame size)
+ */
