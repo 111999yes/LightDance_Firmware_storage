@@ -1,8 +1,5 @@
 /*
 todo:
-1.ring buffer
-2.flush_task
-3.log_init()
 4.log_deinit()
 5.log_flush()
 */
@@ -16,6 +13,7 @@ todo:
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #define BUFFER_SIZE (4 * 1024) // ring buffer size: 4KB
 #define TEMP_BUFFER_SIZE 256   // Temporary buffer size: 256 bytes
@@ -115,7 +113,7 @@ static void flush_task(void* arg) {
 
 esp_err_t log_init() {
     //  allocate ring buffer memory
-    if (!g_buf) {
+    if (g_buf) {
         ESP_LOGE(TAG, "Logger has already existed, log_init failed");
         return ESP_ERR_INVALID_STATE;
     }
@@ -151,8 +149,10 @@ esp_err_t log_init() {
 
     g_buf->file = fopen(log_file_path, "w+");
     if (!g_buf->file) {
-        ESP_LOGE(TAG, "Log file open failed: path=%s errno=%d (%s)", path, errno.sterror(errno));
-        vSemphoreDelete(g_buf->mutex);
+        int err = errno;
+        ESP_LOGE(TAG, "Log file open failed: path=%s errno=%d (%s)", log_file_path, err,
+                 strerror(err));
+        vSemaphoreDelete(g_buf->mutex);
         free(g_buf);
         g_buf = NULL;
         return ESP_FAIL;
@@ -165,12 +165,12 @@ esp_err_t log_init() {
     if (xTaskCreate(flush_task, "logger_flush", 2048, NULL, 1, &g_buf->task) != pdPASS) {
         ESP_LOGE(TAG, "Logger flush task creation failed: stack_size=2048 priority=1");
         fclose(g_buf->file);
-        vSemphoreDelete(g_buf->mutex);
+        vSemaphoreDelete(g_buf->mutex);
         free(g_buf);
         g_buf = NULL;
         return ESP_ERR_NO_MEM;
     }
-    orig_printf = esp_log_set_vprintf(ring_buffer_write);
+    orig_vprintf = esp_log_set_vprintf(ring_buffer_write);
 
     vTaskDelay(pdMS_TO_TICKS(100));
     return ESP_OK;
